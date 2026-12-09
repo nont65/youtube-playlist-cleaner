@@ -1,0 +1,8 @@
+[package]
+name = "youtube-playlist-cleaner"
+version = "0.1.0"
+edition = "2024"
+description = "A tool to clean up YouTube playlists by removing duplicates and unwanted videos."
+license = "MIT"
+
+[dependencies]
