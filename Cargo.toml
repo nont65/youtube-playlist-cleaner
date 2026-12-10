@@ -6,3 +6,8 @@ description = "A tool to clean up YouTube playlists by removing duplicates and u
 license = "MIT"
 
 [dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+
+[[bin]]
+name = "yt-cleaner"
+path = "src/main.rs"
