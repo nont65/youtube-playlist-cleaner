@@ -1,10 +1,25 @@
 mod cli;
 mod commands;
+mod config;
 
+use std::process::ExitCode;
+
+use anyhow::Result;
 use clap::Parser;
 use cli::{Cli, Commands};
 
-fn main() {
+fn main() -> ExitCode {
+    match run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("Error: {:#}", err);
+
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<()> {
     let cli = Cli::parse();
 
     if cli.verbose {
@@ -17,5 +32,6 @@ fn main() {
         Commands::Playlists => commands::playlists(),
         Commands::Scan(args) => commands::scan(args),
         Commands::Clean(args) => commands::clean(args),
+        Commands::Config(command) => commands::config(command),
     }
 }

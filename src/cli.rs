@@ -31,6 +31,10 @@ pub enum Commands {
 
     /// Remove available videos from playlists
     Clean(CleanArgs),
+
+    /// Manage application configuration
+    #[command(subcommand)]
+    Config(ConfigCommands),
 }
 
 #[derive(Debug, Args)]
@@ -51,8 +55,8 @@ pub struct ScanArgs {
     pub target: PlaylistArgs,
 
     /// Maximum number of items to scan
-    #[arg(short, long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..))]
-    pub limit: u32,
+    #[arg(short, long, value_parser = clap::value_parser!(u32).range(1..))]
+    pub limit: Option<u32>,
 }
 #[derive(Debug, Args)]
 pub struct CleanArgs {
@@ -60,8 +64,8 @@ pub struct CleanArgs {
     pub target: PlaylistArgs,
 
     /// Maximum number of items to scan
-    #[arg(short, long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..))]
-    pub limit: u32,
+    #[arg(short, long, value_parser = clap::value_parser!(u32).range(1..))]
+    pub limit: Option<u32>,
 
     /// Preview changes without deleting videos
     #[arg(long, conflicts_with = "apply")]
@@ -76,6 +80,25 @@ impl CleanArgs {
     pub fn is_dry_run(&self) -> bool {
         !self.apply
     }
+}
+
+#[derive(Debug, Subcommand)]
+pub enum ConfigCommands {
+    /// Initialize configuration file
+    Init,
+
+    /// Display current configuraion
+    Show,
+
+    /// Display configuration paths
+    Path,
+
+    // Reset configuration
+    Reset {
+        /// Apply configuration reset
+        #[arg(long)]
+        apply: bool,
+    },
 }
 
 #[cfg(test)]
@@ -135,7 +158,7 @@ mod tests {
                 assert_eq!(args.target.playlist.as_deref(), Some("PL123"));
 
                 assert!(!args.target.all);
-                assert_eq!(args.limit, 50);
+                assert_eq!(args.limit, None);
             }
             _ => panic!("Expected Scan command"),
         }
@@ -170,7 +193,7 @@ mod tests {
             Commands::Scan(args) => {
                 assert!(args.target.all);
                 assert!(args.target.playlist.is_none());
-                assert_eq!(args.limit, 100);
+                assert_eq!(args.limit, Some(100));
             }
             _ => panic!("Expected Scan command"),
         }
@@ -244,5 +267,69 @@ mod tests {
         let error = result.expect_err("Expected conflicting modes to fail");
 
         assert_eq!(error.kind(), ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn should_parse_config_init() {
+        let args = ["yt-cleaner", "config", "init"];
+
+        let cli = Cli::try_parse_from(args).expect("Failed to parse config init");
+
+        assert!(matches!(
+            cli.command,
+            Commands::Config(ConfigCommands::Init)
+        ));
+    }
+
+    #[test]
+    fn should_parse_config_show() {
+        let args = ["yt-cleaner", "config", "show"];
+
+        let cli = Cli::try_parse_from(args).expect("Failed to parse config show");
+
+        assert!(matches!(
+            cli.command,
+            Commands::Config(ConfigCommands::Show)
+        ));
+    }
+
+    #[test]
+    fn should_parse_config_path() {
+        let args = ["yt-cleaner", "config", "path"];
+
+        let cli = Cli::try_parse_from(args).expect("Failed to parse config path");
+
+        assert!(matches!(
+            cli.command,
+            Commands::Config(ConfigCommands::Path)
+        ));
+    }
+
+    #[test]
+    fn should_parse_clean_without_limit() {
+        let cli = Cli::try_parse_from(["yt-cleaner", "clean", "--all"])
+            .expect("Failed to parse clean command");
+
+        match cli.command {
+            Commands::Clean(args) => {
+                assert_eq!(args.limit, None);
+                assert!(args.is_dry_run());
+            }
+            _ => panic!("Expected Clean command"),
+        }
+    }
+
+    #[test]
+    fn should_parse_clean_with_custom_limit() {
+        let cli = Cli::try_parse_from(["yt-cleaner", "clean", "--all", "--limit", "200"])
+            .expect("Failed to parse clean command");
+
+        match cli.command {
+            Commands::Clean(args) => {
+                assert_eq!(args.limit, Some(200));
+                assert!(args.is_dry_run());
+            }
+            _ => panic!("Expected Clean command"),
+        }
     }
 }
