@@ -1,4 +1,4 @@
-use clap::Parser;
+use clap::{Args, Parser, Subcommand};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -7,25 +7,75 @@ use clap::Parser;
     about = "Clean unavailable videos from YouTube playlists"
 )]
 pub struct Cli {
-    // Enable verbose output
-    #[arg(short, long)]
+    /// Enable verbose output
+    #[arg(short, long, global = true)]
     pub verbose: bool,
 
-    // Target YouTube playlist ID
-    #[arg(short, long, conflicts_with = "all")]
+    #[command(subcommand)]
+    pub command: Commands,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Commands {
+    /// Authenticate with Google
+    Login,
+
+    /// Sign out from Google
+    Logout,
+
+    /// List all YouTube playlists
+    Playlists,
+
+    /// Scan playlists for unavaliable videos
+    Scan(ScanArgs),
+
+    /// Remove available videos from playlists
+    Clean(CleanArgs),
+}
+
+#[derive(Debug, Args)]
+#[group(required = true, multiple = false)]
+pub struct PlaylistArgs {
+    /// Target YouTube playlist ID
+    #[arg(short, long)]
     pub playlist: Option<String>,
 
-    // Scan all playlists
+    /// Target all playlists
     #[arg(short, long)]
     pub all: bool,
+}
 
-    // Preview changes without deleting videos
-    #[arg(long)]
+#[derive(Debug, Args)]
+pub struct ScanArgs {
+    #[command(flatten)]
+    pub target: PlaylistArgs,
+
+    /// Maximum number of items to scan
+    #[arg(short, long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..))]
+    pub limit: u32,
+}
+#[derive(Debug, Args)]
+pub struct CleanArgs {
+    #[command(flatten)]
+    pub target: PlaylistArgs,
+
+    /// Maximum number of items to scan
+    #[arg(short, long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..))]
+    pub limit: u32,
+
+    /// Preview changes without deleting videos
+    #[arg(long, conflicts_with = "apply")]
     pub dry_run: bool,
 
-    // Maximum number of items to scan
-    #[arg(short, long, default_value_t = 50)]
-    pub limit: u32,
+    /// Apply changes after confirmation
+    #[arg(long)]
+    pub apply: bool,
+}
+
+impl CleanArgs {
+    pub fn is_dry_run(&self) -> bool {
+        !self.apply
+    }
 }
 
 #[cfg(test)]
@@ -34,53 +84,165 @@ mod tests {
     use clap::error::ErrorKind;
 
     #[test]
-    fn should_parse_default_arguments() {
-        let cli = Cli::try_parse_from(["yt-cleaner"]).expect("Failed to parse default arguments");
+    fn should_parse_login_command() {
+        let cli =
+            Cli::try_parse_from(["yt-cleaner", "login"]).expect("Failed to parse login command");
 
-        assert!(!cli.verbose);
-        assert!(!cli.all);
-        assert!(!cli.dry_run);
-        assert!(cli.playlist.is_none());
+        assert!(matches!(cli.command, Commands::Login));
     }
 
     #[test]
-    fn should_parse_playlist_argument() {
-        let cli = Cli::try_parse_from(["yt-cleaner", "--playlist", "PL123"])
-            .expect("Failed to parse playlist argument");
+    fn should_parse_global_verbose() {
+        // Arrange
+        let test_cases = [
+            ["yt-cleaner", "--verbose", "login"],
+            ["yt-cleaner", "login", "--verbose"],
+        ];
 
-        assert_eq!(cli.playlist.as_deref(), Some("PL123"));
+        // Act
+        for args in test_cases {
+            let cli = Cli::try_parse_from(args).expect("Expected to parse global verbose");
+
+            // Assert
+            assert!(cli.verbose);
+            assert!(matches!(cli.command, Commands::Login));
+        }
     }
 
     #[test]
-    fn should_reject_conflicting_arguments() {
-        let result = Cli::try_parse_from(["yt-cleaner", "--playlist", "PL123", "--all"]);
+    fn should_parse_logout_command() {
+        let cli =
+            Cli::try_parse_from(["yt-cleaner", "logout"]).expect("Failed to parse logout command");
 
-        let error = result.expect_err("Expected conflicting arguments to fail");
+        assert!(matches!(cli.command, Commands::Logout));
+    }
+
+    #[test]
+    pub fn should_parse_playlists_command() {
+        let cli = Cli::try_parse_from(["yt-cleaner", "playlists"])
+            .expect("Failed to parse playlists command");
+
+        assert!(matches!(cli.command, Commands::Playlists));
+    }
+
+    #[test]
+    fn should_parse_scan_playlist() {
+        let cli = Cli::try_parse_from(["yt-cleaner", "scan", "--playlist", "PL123"])
+            .expect("Failed to parse scan command");
+
+        match cli.command {
+            Commands::Scan(args) => {
+                assert_eq!(args.target.playlist.as_deref(), Some("PL123"));
+
+                assert!(!args.target.all);
+                assert_eq!(args.limit, 50);
+            }
+            _ => panic!("Expected Scan command"),
+        }
+    }
+
+    #[test]
+    pub fn should_reject_zero_limit() {
+        let args = ["yt-cleaner", "scan", "--all", "--limit", "0"];
+
+        let result = Cli::try_parse_from(args);
+
+        let error = result.expect_err("Expected missing target to fail");
+
+        assert_eq!(error.kind(), ErrorKind::ValueValidation);
+    }
+
+    #[test]
+    pub fn should_reject_invalid_limit() {
+        let result = Cli::try_parse_from(["yt-cleaner", "scan", "--all", "--limit", "abc"]);
+
+        let error = result.expect_err("Expected missing target to fail");
+
+        assert_eq!(error.kind(), ErrorKind::ValueValidation);
+    }
+
+    #[test]
+    fn should_parse_scan_all() {
+        let cli = Cli::try_parse_from(["yt-cleaner", "scan", "--all", "--limit", "100"])
+            .expect("Failed to parse scan all command");
+
+        match cli.command {
+            Commands::Scan(args) => {
+                assert!(args.target.all);
+                assert!(args.target.playlist.is_none());
+                assert_eq!(args.limit, 100);
+            }
+            _ => panic!("Expected Scan command"),
+        }
+    }
+
+    #[test]
+    fn should_reject_missing_target() {
+        let result = Cli::try_parse_from(["yt-cleaner", "scan"]);
+
+        let error = result.expect_err("Expected missing target to fail");
+
+        assert_eq!(error.kind(), ErrorKind::MissingRequiredArgument);
+    }
+
+    #[test]
+    fn should_reject_conflicting_targets() {
+        let result = Cli::try_parse_from(["yt-cleaner", "scan", "--all", "--playlist", "PL123"]);
+
+        let error = result.expect_err("Expected conflicting target to fail");
 
         assert_eq!(error.kind(), ErrorKind::ArgumentConflict);
     }
 
     #[test]
-    fn should_use_default_limit() {
-        let cli = Cli::try_parse_from(["yt-cleaner"]).expect("Failed to parse default arguments");
+    fn should_default_clean_to_dry_run() {
+        let cli = Cli::try_parse_from(["yt-cleaner", "clean", "--all"])
+            .expect("Failed to parse clean command");
 
-        assert_eq!(cli.limit, 50);
+        match cli.command {
+            Commands::Clean(args) => {
+                assert!(!args.apply);
+                assert!(args.is_dry_run());
+            }
+            _ => panic!("Expected Clean command"),
+        }
     }
 
     #[test]
-    fn should_parse_custom_limit() {
-        let cli = Cli::try_parse_from(["yt-cleaner", "--limit", "100"])
-            .expect("Failed to get limit equals 100");
+    pub fn should_parse_explicit_dry_run() {
+        let cli = Cli::try_parse_from(["yt-cleaner", "clean", "--all", "--dry-run"])
+            .expect("Failed to parse explicit dry run");
 
-        assert_eq!(cli.limit, 100);
+        match cli.command {
+            Commands::Clean(args) => {
+                assert!(args.dry_run);
+                assert!(!args.apply);
+                assert!(args.is_dry_run());
+            }
+            _ => panic!("Expected Clean command"),
+        }
     }
 
     #[test]
-    fn should_reject_invalid_limit() {
-        let result = Cli::try_parse_from(["yt-cleaner", "--limit", "abc"]);
+    fn should_parse_clean_apply_mode() {
+        let cli = Cli::try_parse_from(["yt-cleaner", "clean", "--all", "--apply"])
+            .expect("Failed to parse apply mode");
 
-        let error = result.expect_err("Expected invalid limit to fail");
+        match cli.command {
+            Commands::Clean(args) => {
+                assert!(args.apply);
+                assert!(!args.is_dry_run());
+            }
+            _ => panic!("Expected Clean command"),
+        }
+    }
 
-        assert_eq!(error.kind(), ErrorKind::ValueValidation);
+    #[test]
+    fn should_reject_conflicting_clean_modes() {
+        let result = Cli::try_parse_from(["yt-cleaner", "clean", "--all", "--apply", "--dry-run"]);
+
+        let error = result.expect_err("Expected conflicting modes to fail");
+
+        assert_eq!(error.kind(), ErrorKind::ArgumentConflict);
     }
 }
