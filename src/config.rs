@@ -77,7 +77,7 @@ impl ConfigPaths {
     pub fn new(config_dir: PathBuf) -> Self {
         Self {
             config_file: config_dir.join("config.json"),
-            client_secret_file: config_dir.join("client_scret.json"),
+            client_secret_file: config_dir.join("client_secret.json"),
             token_file: config_dir.join("token.json"),
             config_dir,
         }
