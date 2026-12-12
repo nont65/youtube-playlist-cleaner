@@ -1,7 +1,9 @@
 mod auth;
+mod callback;
 mod cli;
 mod commands;
 mod config;
+mod oauth;
 
 use std::process::ExitCode;
 
@@ -9,8 +11,9 @@ use anyhow::Result;
 use clap::Parser;
 use cli::{Cli, Commands};
 
-fn main() -> ExitCode {
-    match run() {
+#[tokio::main]
+async fn main() -> ExitCode {
+    match run().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(err) => {
             eprintln!("Error: {:#}", err);
@@ -20,7 +23,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn run() -> Result<()> {
+async fn run() -> Result<()> {
     let cli = Cli::parse();
 
     if cli.verbose {
@@ -28,7 +31,7 @@ fn run() -> Result<()> {
     }
 
     match &cli.command {
-        Commands::Login => commands::login(),
+        Commands::Login(args) => commands::login(args).await,
         Commands::Logout => commands::logout(),
         Commands::Playlists => commands::playlists(),
         Commands::Scan(args) => commands::scan(args),

@@ -3,7 +3,7 @@ use std::{fs, path::Path};
 use anyhow::{Context, Ok, Result};
 use serde::Deserialize;
 
-pub const YOUTUBE_SCOPE: &str = "https://www.googleapis.com/auth/youtube.force-ssl";
+// pub const YOUTUBE_SCOPE: &str = "https://www.googleapis.com/auth/youtube.force-ssl";
 
 #[derive(Deserialize)]
 pub struct GoogleCredentials {

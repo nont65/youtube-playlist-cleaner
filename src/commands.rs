@@ -3,33 +3,33 @@ use std::{fs::OpenOptions, io::Write};
 use anyhow::{Context, Result};
 
 use crate::{
-    auth::{GoogleCredentials, YOUTUBE_SCOPE},
+    auth::GoogleCredentials,
     cli::{
         AuthCommands, CleanArgs,
         ConfigCommands::{self},
-        PlaylistArgs, ScanArgs,
+        LoginArgs, PlaylistArgs, ScanArgs,
     },
     config::{AppConfig, ConfigPaths},
+    oauth,
 };
 
-pub fn login() -> Result<()> {
+pub async fn login(args: &LoginArgs) -> Result<()> {
     let config = load_config()?;
 
     let paths = ConfigPaths::resolve()?;
 
-    let credentials = GoogleCredentials::load(&paths.client_secret_file)
-        .context("Google OAuth credentials are missing or invalid")?;
+    let credentials = GoogleCredentials::load(&paths.client_secret_file).map_err(|_| {
+        anyhow::anyhow!(
+            "Failed to load Google credentials. \
+                Check 'yt-cleaner auth status'."
+        )
+    })?;
 
     println!("Application: {}", config.application_name);
 
     println!("Google Cloud Project: {}", credentials.installed.project_id);
 
-    println!("OAuth Scope: {}", YOUTUBE_SCOPE);
-
-    println!("Google OAuth credentials loaded successfully.");
-    println!("OAuth authorization is not implemented yet.");
-
-    Ok(())
+    oauth::login(credentials, args.timeout, args.no_browser).await
 }
 
 pub fn logout() -> Result<()> {

@@ -18,7 +18,7 @@ pub struct Cli {
 #[derive(Debug, Subcommand)]
 pub enum Commands {
     /// Authenticate with Google
-    Login,
+    Login(LoginArgs),
 
     /// Sign out from Google
     Logout,
@@ -39,6 +39,17 @@ pub enum Commands {
     /// Manage OAuth authentication
     #[command(subcommand)]
     Auth(AuthCommands),
+}
+
+#[derive(Debug, Args)]
+pub struct LoginArgs {
+    /// Maximum time to wait for Google authorization in seconds
+    #[arg(long, default_value_t = 180, value_parser = clap::value_parser!(u64).range(1..))]
+    pub timeout: u64,
+
+    /// Print the authorization URL without opening a browser
+    #[arg(long)]
+    pub no_browser: bool,
 }
 
 #[derive(Debug, Args)]
@@ -121,7 +132,13 @@ mod tests {
         let cli =
             Cli::try_parse_from(["yt-cleaner", "login"]).expect("Failed to parse login command");
 
-        assert!(matches!(cli.command, Commands::Login));
+        match cli.command {
+            Commands::Login(args) => {
+                assert_eq!(args.timeout, 180);
+                assert!(!args.no_browser);
+            }
+            _ => panic!("Expected login command"),
+        }
     }
 
     #[test]
@@ -138,8 +155,57 @@ mod tests {
 
             // Assert
             assert!(cli.verbose);
-            assert!(matches!(cli.command, Commands::Login));
+
+            match cli.command {
+                Commands::Login(args) => {
+                    assert_eq!(args.timeout, 180);
+                    assert!(!args.no_browser);
+                }
+                _ => panic!("Expected login command"),
+            }
         }
+    }
+
+    #[test]
+    fn should_parse_login_with_custom_timeout() {
+        // Arrange & Act
+        let cli = Cli::try_parse_from(["yt-cleaner", "login", "--timeout", "300"])
+            .expect("Failed to parse login command");
+
+        // Assert
+        match cli.command {
+            Commands::Login(args) => {
+                assert_eq!(args.timeout, 300);
+                assert!(!args.no_browser);
+            }
+
+            _ => panic!("Expected login command"),
+        }
+    }
+
+    #[test]
+    fn should_reject_zero_login_timeout() {
+        let result = Cli::try_parse_from(["yt-cleaner", "login", "--timeout", "0"]);
+
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn should_reject_invalid_login_timeout() {
+        // Arrange & Act
+        let result = Cli::try_parse_from(["yt-cleaner", "login", "--timeout", "abc"]);
+
+        // Assert
+        assert!(result.is_err());
+    }
+
+    #[test]
+    fn should_reject_negative_login_timeout() {
+        // Arrange & Act
+        let result = Cli::try_parse_from(["yt-cleaner", "login", "--timeout=-1"]);
+
+        // Assert
+        assert!(result.is_err());
     }
 
     #[test]
@@ -362,5 +428,35 @@ mod tests {
             error.kind(),
             ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand,
         );
+    }
+
+    #[test]
+    fn should_parse_login_without_browser() {
+        let cli = Cli::try_parse_from(["yt-cleaner", "login", "--no-browser"])
+            .expect("Failed to parse login command");
+
+        match cli.command {
+            Commands::Login(args) => {
+                assert_eq!(args.timeout, 180);
+                assert!(args.no_browser);
+            }
+
+            _ => panic!("Expected login command"),
+        }
+    }
+
+    #[test]
+    fn should_parse_login_with_timeout_and_no_browser() {
+        let cli = Cli::try_parse_from(["yt-cleaner", "login", "--timeout", "300", "--no-browser"])
+            .expect("Failed to parse login command");
+
+        match cli.command {
+            Commands::Login(args) => {
+                assert_eq!(args.timeout, 300);
+                assert!(args.no_browser);
+            }
+
+            _ => panic!("Expected login command"),
+        }
     }
 }
