@@ -1,10 +1,11 @@
 use std::{fs::OpenOptions, io::Write};
 
-use anyhow::{Context, Ok, Result};
+use anyhow::{Context, Result};
 
 use crate::{
+    auth::{GoogleCredentials, YOUTUBE_SCOPE},
     cli::{
-        CleanArgs,
+        AuthCommands, CleanArgs,
         ConfigCommands::{self},
         PlaylistArgs, ScanArgs,
     },
@@ -14,8 +15,19 @@ use crate::{
 pub fn login() -> Result<()> {
     let config = load_config()?;
 
-    println!("Authenticating with Google...");
+    let paths = ConfigPaths::resolve()?;
+
+    let credentials = GoogleCredentials::load(&paths.client_secret_file)
+        .context("Google OAuth credentials are missing or invalid")?;
+
     println!("Application: {}", config.application_name);
+
+    println!("Google Cloud Project: {}", credentials.installed.project_id);
+
+    println!("OAuth Scope: {}", YOUTUBE_SCOPE);
+
+    println!("Google OAuth credentials loaded successfully.");
+    println!("OAuth authorization is not implemented yet.");
 
     Ok(())
 }
@@ -176,5 +188,43 @@ pub fn config(command: &ConfigCommands) -> Result<()> {
         ConfigCommands::Show => config_show(),
         ConfigCommands::Path => config_path(),
         ConfigCommands::Reset { apply } => config_reset(*apply),
+    }
+}
+
+fn auth_status() -> Result<()> {
+    let paths = ConfigPaths::resolve()?;
+
+    println!("OAuth Configuration Status");
+
+    if paths.client_secret_file.try_exists()? {
+        match GoogleCredentials::load(&paths.client_secret_file) {
+            Ok(credentials) => {
+                println!("Client credentials: Available");
+                println!("Google Cloud Project: {}", credentials.installed.project_id);
+            }
+
+            Err(_) => {
+                println!("Client credentials: Invalid");
+                eprintln!("Error: Failed to load Google credentials");
+            }
+        };
+    } else {
+        println!("Client credentials: Not found");
+    }
+
+    if paths.token_file.try_exists()? {
+        println!("Token file: Available");
+    } else {
+        println!("Token file: Not found");
+    }
+
+    println!("Authorization: Not performed");
+
+    Ok(())
+}
+
+pub fn auth(command: &AuthCommands) -> Result<()> {
+    match command {
+        AuthCommands::Status => auth_status(),
     }
 }

@@ -35,6 +35,10 @@ pub enum Commands {
     /// Manage application configuration
     #[command(subcommand)]
     Config(ConfigCommands),
+
+    /// Manage OAuth authentication
+    #[command(subcommand)]
+    Auth(AuthCommands),
 }
 
 #[derive(Debug, Args)]
@@ -99,6 +103,12 @@ pub enum ConfigCommands {
         #[arg(long)]
         apply: bool,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AuthCommands {
+    /// Display OAuth configuration status
+    Status,
 }
 
 #[cfg(test)]
@@ -331,5 +341,26 @@ mod tests {
             }
             _ => panic!("Expected Clean command"),
         }
+    }
+
+    #[test]
+    fn should_parse_auth_status_command() {
+        let args = ["yt-cleaner", "auth", "status"];
+
+        let cli = Cli::try_parse_from(args).expect("Failed to parse auth status command");
+
+        assert!(matches!(cli.command, Commands::Auth(AuthCommands::Status)));
+    }
+
+    #[test]
+    fn should_reject_missing_auth_subcommand() {
+        let args = ["yt-cleaner", "auth"];
+
+        let error = Cli::try_parse_from(args).expect_err("Expected missing auth subcommand error");
+
+        assert_eq!(
+            error.kind(),
+            ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand,
+        );
     }
 }

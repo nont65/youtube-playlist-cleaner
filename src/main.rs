@@ -1,3 +1,4 @@
+mod auth;
 mod cli;
 mod commands;
 mod config;
@@ -33,5 +34,6 @@ fn run() -> Result<()> {
         Commands::Scan(args) => commands::scan(args),
         Commands::Clean(args) => commands::clean(args),
         Commands::Config(command) => commands::config(command),
+        Commands::Auth(command) => commands::auth(command),
     }
 }
