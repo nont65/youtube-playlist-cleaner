@@ -4,6 +4,7 @@ mod cli;
 mod commands;
 mod config;
 mod oauth;
+mod token;
 
 use std::process::ExitCode;
 
