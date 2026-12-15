@@ -10,7 +10,8 @@ use crate::{
         LoginArgs, PlaylistArgs, ScanArgs,
     },
     config::{AppConfig, ConfigPaths},
-    oauth,
+    oauth::{self, current_unix_timestamp},
+    token::StoredToken,
 };
 
 pub async fn login(args: &LoginArgs) -> Result<()> {
@@ -29,11 +30,24 @@ pub async fn login(args: &LoginArgs) -> Result<()> {
 
     println!("Google Cloud Project: {}", credentials.installed.project_id);
 
-    oauth::login(credentials, args.timeout, args.no_browser).await
+    let stored_token = oauth::login(credentials, args.timeout, args.no_browser).await?;
+
+    stored_token.save(&paths.token_file)?;
+
+    println!("Token saved successfully.");
+
+    Ok(())
 }
 
 pub fn logout() -> Result<()> {
-    println!("Signing out from Google...");
+    // Resolve configuration paths.
+    let paths = ConfigPaths::resolve()?;
+
+    //  Delete the stored token file.
+    StoredToken::delete(&paths.token_file)?;
+
+    // Report successful logout.
+    println!("Logged out successfully.");
 
     Ok(())
 }
@@ -212,13 +226,32 @@ fn auth_status() -> Result<()> {
         println!("Client credentials: Not found");
     }
 
-    if paths.token_file.try_exists()? {
-        println!("Token file: Available");
-    } else {
-        println!("Token file: Not found");
-    }
+    let stored_token = StoredToken::load(&paths.token_file)?;
+    match stored_token {
+        Some(token) => {
+            let now = current_unix_timestamp()?;
+            let access_token_status = match token.is_expired(now) {
+                Some(false) => "Valid",
+                Some(true) => "Expired",
+                None => "Unknown",
+            };
 
-    println!("Authorization: Not performed");
+            let refresh_token_status = if token.refresh_token.is_some() {
+                "Available"
+            } else {
+                "Not available"
+            };
+
+            println!("Token file: Found");
+            println!("Authorization: Performed");
+            println!("Access token status: {}", access_token_status);
+            println!("Refresh token: {}", refresh_token_status);
+        }
+        None => {
+            println!("Token file: Not found");
+            println!("Authorization: Not performed");
+        }
+    }
 
     Ok(())
 }

@@ -5,11 +5,11 @@ use oauth2::{
     basic::{BasicClient, BasicTokenResponse},
     reqwest::{self},
 };
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tokio::net::TcpListener;
 
-use crate::auth::GoogleCredentials;
 use crate::callback::receive_authorization_code;
+use crate::{auth::GoogleCredentials, token::StoredToken};
 
 const YOUTUBE_SCOPE: &str = "https://www.googleapis.com/auth/youtube.force-ssl";
 
@@ -32,7 +32,7 @@ pub async fn login(
     credentials: GoogleCredentials,
     timeout_secs: u64,
     no_browser: bool,
-) -> Result<()> {
+) -> Result<StoredToken> {
     // Create a local callback listener.
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
@@ -117,6 +117,7 @@ pub async fn login(
         .map_err(|_| anyhow::anyhow!("Google token exchange failed"))?;
 
     let mut received_token_time = Instant::now();
+    let mut received_at = current_unix_timestamp()?;
 
     anyhow::ensure!(
         !token.access_token().secret().is_empty(),
@@ -135,13 +136,11 @@ pub async fn login(
         None => println!("Refresh token: Not available"),
     };
 
-    let is_token_expired =
-        is_access_token_expired(token.expires_in(), received_token_time.elapsed());
-
     // Simulate Token Expired
     // let simulated_elapsed = Duration::from_secs(7200);
     // let is_token_expired = is_access_token_expired(token.expires_in(), simulated_elapsed);
-
+    let is_token_expired =
+        is_access_token_expired(token.expires_in(), received_token_time.elapsed());
     let token_expired_status = match is_token_expired {
         Some(true) => "Expired",
         Some(false) => "Valid",
@@ -167,6 +166,8 @@ pub async fn login(
                 refresh_access_token(&client, &http_client, refresh_token).await?;
             // Capture the new receipt time.
             let new_receive_token_time = Instant::now();
+            let new_received_at = current_unix_timestamp()?;
+
             // Merge the original and refreshed responses.
             let new_token = merge_token_response(&token, refreshed_token);
 
@@ -175,6 +176,7 @@ pub async fn login(
 
             // Update the active receipt time.
             received_token_time = new_receive_token_time;
+            received_at = new_received_at;
 
             println!("Access token refresh successful.");
             println!("New access token received.");
@@ -210,9 +212,15 @@ pub async fn login(
         }
     }
 
-    println!("Token storage is not enabled yet.");
+    let access_token = token.access_token().secret().to_string();
+    let refresh_token = token
+        .refresh_token()
+        .map(|refresh_token| refresh_token.secret().to_string());
+    let expires_in = token.expires_in();
 
-    Ok(())
+    let stored_token = StoredToken::new(access_token, refresh_token, received_at, expires_in)?;
+
+    Ok(stored_token)
 }
 
 fn is_access_token_expired(expires_in: Option<Duration>, elapsed: Duration) -> Option<bool> {
@@ -256,6 +264,15 @@ fn merge_token_response(
         refreshed.set_refresh_token(original.refresh_token().cloned());
     }
     refreshed
+}
+
+pub fn current_unix_timestamp() -> Result<u64> {
+    // Get the current system time.
+    let duration = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .context("System time is before Unix epoch")?;
+
+    Ok(duration.as_secs())
 }
 
 #[cfg(test)]

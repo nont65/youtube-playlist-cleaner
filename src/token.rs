@@ -132,6 +132,11 @@ impl StoredToken {
         }
     }
 
+    pub fn is_expired(&self, now: u64) -> Option<bool> {
+        let expires_at = self.expires_at?;
+        Some(now >= expires_at)
+    }
+
     fn validate_fields(access_token: &str, refresh_token: Option<&str>) -> Result<()> {
         // Validate access token.
         anyhow::ensure!(
@@ -687,5 +692,100 @@ mod tests {
         assert_eq!(error.to_string(), "Failed to delete token file");
 
         assert!(path.is_dir());
+    }
+
+    #[test]
+    fn is_expired_returns_false_before_expiration() {
+        let token = StoredToken {
+            access_token: "test-access-token".to_owned(),
+            refresh_token: None,
+            expires_at: Some(3600),
+        };
+
+        let actual = token.is_expired(0).expect("Expected token is not expired");
+
+        assert!(!actual);
+    }
+
+    #[test]
+    fn is_expired_returns_false_one_second_before_expiration() {
+        let token = StoredToken {
+            access_token: "test-access-token".to_owned(),
+            refresh_token: None,
+            expires_at: Some(3600),
+        };
+
+        let actual = token
+            .is_expired(3599)
+            .expect("Expected token is not expired");
+
+        assert!(!actual);
+    }
+
+    #[test]
+    fn is_expired_returns_true_at_expiration() {
+        let token = StoredToken {
+            access_token: "test-access-token".to_owned(),
+            refresh_token: None,
+            expires_at: Some(3600),
+        };
+
+        let actual = token.is_expired(3600).expect("Expected token is expired");
+
+        assert!(actual);
+    }
+
+    #[test]
+    fn is_expired_returns_true_after_expiration() {
+        let token = StoredToken {
+            access_token: "test-access-token".to_owned(),
+            refresh_token: None,
+            expires_at: Some(3600),
+        };
+
+        let actual = token.is_expired(3601).expect("Expected token is expired");
+
+        assert!(actual);
+    }
+
+    #[test]
+    fn is_expired_returns_none_when_expiration_is_unknown() {
+        let token = StoredToken {
+            access_token: "test-access-token".to_owned(),
+            refresh_token: None,
+            expires_at: None,
+        };
+
+        let result = token.is_expired(3600);
+
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn is_expired_returns_true_for_zero_expiration() {
+        let token = StoredToken {
+            access_token: "test-access-token".to_owned(),
+            refresh_token: None,
+            expires_at: Some(0),
+        };
+
+        let actual = token.is_expired(0).expect("Expected token is expired");
+
+        assert!(actual);
+    }
+
+    #[test]
+    fn is_expired_handles_maximum_timestamp() {
+        let token = StoredToken {
+            access_token: "test-access-token".to_owned(),
+            refresh_token: None,
+            expires_at: Some(u64::MAX),
+        };
+
+        let actual = token
+            .is_expired(u64::MAX)
+            .expect("Expected token is expired");
+
+        assert!(actual);
     }
 }
