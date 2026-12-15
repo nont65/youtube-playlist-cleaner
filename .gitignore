@@ -6,6 +6,8 @@
 /config.json
 /.config/
 
+/examples/*.*
+
 client_secret*.json
 credentials.json
 token.json
